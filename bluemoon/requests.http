@@ -1,0 +1,387 @@
+# File: requests.http
+# 
+# Biến @host dùng chung cho tất cả request
+@host = http://localhost:3000
+
+# ==================================================
+# KỊCH BẢN 1: THIẾT LẬP DỮ LIỆU (VAI TRÒ ADMIN)
+# (Chạy các bước này theo thứ tự để tạo dữ liệu mẫu)
+# ==================================================
+
+### (Admin) 1.1: Đăng nhập tài khoản Admin ('bod')
+# @name loginAdmin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+    "username": "admin",
+    "password": "password123"
+}
+
+### --- Phải có 3 dấu # để tách script gán biến ---
+@adminToken = {{loginAdmin.response.body.token}}
+
+
+### (Admin) 1.2: Tạo tài khoản Kế toán ('accountance') (ID role = 2)
+# @name createKetoan
+POST {{host}}/api/auth/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+    "username": "ketoan01",
+    "fullName": "Kế toán 01",
+    "roleId": 2 
+}
+
+
+### (Admin) 1.3: Tạo tài khoản Cư dân ('resident') (ID role = 3)
+# @name createCudan
+POST {{host}}/api/auth/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+    "username": "cudan01",
+    "fullName": "Cư Dân 01 (Hộ 101)",
+    "roleId": 3
+}
+
+### (Admin) 1.4: Tạo hồ sơ cư dân (Quản lý nhân khẩu)
+# @name createResident
+POST {{host}}/api/residents
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+    "fullName": "Nguyễn Văn A (Hộ 101)",
+    "apartmentNumber": "101",
+    "phoneNumber": "0909123456",
+    "status": "active"
+}
+
+# ==================================================
+# KỊCH BẢN 2: TEST PHÂN QUYỀN (VAI TRÒ KẾ TOÁN)
+# ==================================================
+
+### (Kế toán) 2.1: Đăng nhập tài khoản Kế toán
+# @name loginKetoan
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+    "username": "ketoan01",
+    "password": "12345678"
+}
+
+### --- Phải có 3 dấu # để tách script gán biến ---
+@ketoanToken = {{loginKetoan.response.body.token}}
+
+
+### (Kế toán) 2.2: Test quyền User - Xem lịch sử của CHÍNH MÌNH
+# (PHẢI THÀNH CÔNG ✅)
+GET {{host}}/api/auth/login-history/me
+Authorization: Bearer {{ketoanToken}}
+
+
+### (Kế toán) 2.3: Test quyền User - Tự đổi mật khẩu
+# (PHẢI THÀNH CÔNG ✅)
+POST {{host}}/api/auth/change-password
+Authorization: Bearer {{ketoanToken}}
+Content-Type: application/json
+
+{
+    "oldPassword": "12345678",
+    "newPassword": "123456789" 
+}
+
+
+### (Kế toán) 2.4: Test Phân Quyền - Cố gắng xem lịch sử TẤT CẢ user
+# (PHẢI THẤT BẠI ⛔ - 403 Forbidden)
+GET {{host}}/api/auth/login-history/all
+Authorization: Bearer {{ketoanToken}}
+
+
+### (Kế toán) 2.5: Test Phân Quyền - Cố gắng TẠO user mới
+# (PHẢI THẤT BẠI ⛔ - 403 Forbidden)
+POST {{host}}/api/auth/users
+Authorization: Bearer {{ketoanToken}}
+Content-Type: application/json
+
+{
+    "username": "cudan_test",
+    "fullName": "Cư dân Test",
+    "roleId": 3
+}
+
+# ==================================================
+# KỊCH BẢN 3: QUẢN LÝ CƯ DÂN (US_002, 003, 005)
+# (Dùng token Admin)
+# ==================================================
+
+### (Admin) 3.1: (US_002) Xem TẤT CẢ cư dân (không lọc)
+GET {{host}}/api/residents
+Authorization: Bearer {{adminToken}}
+
+### (Admin) 3.2: (US_005) Lọc cư dân theo tên "Nguyễn"
+GET {{host}}/api/residents?name=Nguyễn
+Authorization: Bearer {{adminToken}}
+
+### (Admin) 3.3: (US_003) Chỉnh sửa thông tin cư dân (ID = 1)
+# Giả sử cư dân "Nguyễn Văn A" vừa tạo có ID = 1
+PUT {{host}}/api/residents/1
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+    "phone_number": "0987654321",
+    "status": "inactive"
+}
+
+### (Admin) 3.4: Xóa cư dân (ID = 1)
+# (PHẢI THÀNH CÔNG ✅)
+DELETE {{host}}/api/residents/1
+Authorization: Bearer {{adminToken}}
+
+# ==================================================
+# KỊCH BẢN 4: QUẢN LÝ PHÍ (US_011)
+# (Dùng token Kế toán)
+# ==================================================
+
+### (Kế toán) 4.1: (US_011) Tạo loại phí "Management Fee"
+# @name createFee1
+POST {{host}}/api/fees
+Authorization: Bearer {{ketoanToken}}
+Content-Type: application/json
+
+{
+    "name": "Management Fee",
+    "description": "Monthly apartment management fee",
+    "amount": 10000,
+    "unit": "VND/sqm/month"
+}
+
+### (Kế toán) 4.2: (US_011) Tạo loại phí "Motorbike Parking Fee"
+# @name createFee2
+POST {{host}}/api/fees
+Authorization: Bearer {{ketoanToken}}
+Content-Type: application/json
+
+{
+    "name": "Motorbike Parking Fee",
+    "amount": 70000,
+    "unit": "VND/bike/month"
+}
+
+### (Kế toán) 4.3: (US_011) Xem tất cả các loại phí
+GET {{host}}/api/fees
+Authorization: Bearer {{ketoanToken}}
+
+### (Kế toán) 4.4: (US_011) Cập nhật giá "Motorbike Parking Fee" (ID = 2)
+PUT {{host}}/api/fees/2
+Authorization: Bearer {{ketoanToken}}
+Content-Type: application/json
+
+{
+    "amount": 80000,
+    "description": "Motorbike Parking Fee (adjusted)"
+}
+
+### (Kế toán) 4.5: (US_011) Hủy/Tắt loại phí "Management Fee" (ID = 1)
+# (Thực ra là set is_active = false)
+DELETE {{host}}/api/fees/1
+Authorization: Bearer {{ketoanToken}}
+
+
+# ==================================================
+# KỊCH BẢN 5: QUẢN LÝ HÓA ĐƠN (US_012, 013)
+# ==================================================
+
+### (Kế toán) 5.1: (US_012) Tạo hóa đơn "Phí gửi xe" cho Cư dân 01
+# (Giả sử Cư dân 01 có ID = 3, Phí xe máy có ID = 2)
+POST {{host}}/api/invoices
+Authorization: Bearer {{ketoanToken}}
+Content-Type: application/json
+
+{
+    "user_ids": [3],
+    "fee_type_id": 2,
+    "month": 10,
+    "year": 2025,
+    "due_date": "2025-11-15"
+}
+
+### (Kế toán) 5.2: (US_011 - Test) Cố gắng tạo HĐ với ngày quá hạn
+# (PHẢI THẤT BẠI ⛔ - 400 Bad Request)
+POST {{host}}/api/invoices
+Authorization: Bearer {{ketoanToken}}
+Content-Type: application/json
+
+{
+    "user_ids": [3],
+    "fee_type_id": 2,
+    "month": 9,
+    "year": 2025,
+    "due_date": "2025-10-01" 
+}
+
+### (Cư dân) 5.3: (US_012) Cư dân đăng nhập
+# @name loginCudan_Invoice
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+    "username": "cudan01",
+    "password": "12345678"
+}
+
+### --- Phải có 3 dấu # để tách script gán biến ---
+@cudanToken_Invoice = {{loginCudan_Invoice.response.body.token}}
+
+
+### (Cư dân) 5.4: (US_012) Cư dân xem hóa đơn của mình
+# (Sẽ thấy HĐ Phí gửi xe 80.000đ, status: 'unpaid')
+GET {{host}}/api/invoices/my
+Authorization: Bearer {{cudanToken_Invoice}}
+
+### (Cư dân) 5.5: (US_012) Cư dân bấm nút "Thanh toán"
+# (Giả sử HĐ vừa tạo có ID = 1)
+# @name getPaymentLink
+POST {{host}}/api/invoices/1/pay
+Authorization: Bearer {{cudanToken_Invoice}}
+
+### --- Phải có 3 dấu # để tách script gán biến ---
+@paymentUrl = {{getPaymentLink.response.body.paymentUrl}}
+
+
+### (Cư dân) 5.6: (US_012) Giả lập Cư dân thanh toán
+# (Trình duyệt sẽ tự động gọi link này. KHÔNG CẦN TOKEN)
+GET {{paymentUrl}}
+
+### (Cư dân) 5.7: (US_012) Cư dân kiểm tra lại hóa đơn
+# (Sẽ thấy status: 'paid')
+GET {{host}}/api/invoices/my
+Authorization: Bearer {{cudanToken_Invoice}}
+
+
+# ==================================================
+# KỊCH BẢN 6: GỬI THÔNG BÁO (US_015)
+# (Dùng token Admin)
+# ==================================================
+
+### (Admin) 6.1: (US_015) Gửi thông báo cho TẤT CẢ user "resident"
+POST {{host}}/api/notifications
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+    "title": "General announcement about water cut schedule",
+    "content": "The entire building will have water cut off from 8am-10am tomorrow morning.",
+    "target": { "type": "all_residents" } 
+}
+
+### (Admin) 6.2: (US_015) Gửi thông báo cho user "resident" CỤ THỂ
+# (Giả sử cudan01 có ID = 3)
+POST {{host}}/api/notifications
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+    "title": "Apartment 101 Fee Notice",
+    "content": "Request for apartment 101 to pay October service fee.",
+    "target": { "type": "specific_users", "ids": [3] }
+}
+
+### (Admin) 6.3: (US_015) Gửi thông báo cho user không phải Cư dân
+# (Giả sử ketoan01 có ID = 2)
+POST {{host}}/api/notifications
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+    "title": "Notice for Accountant",
+    "content": "Please prepare the report.",
+    "target": { "type": "specific_users", "ids": [2] }
+}
+
+
+### (Admin) 6.4: Lấy danh sách tất cả thông báo đã gửi
+GET {{host}}/api/notifications
+Authorization: Bearer {{adminToken}}
+
+# ==================================================
+# KỊCH BẢN 7: VAI TRÒ CƯ DÂN (US_016, US_017)
+# ==================================================
+
+### (Cư dân) 7.1: Đăng nhập tài khoản Cư dân
+# @name loginCudan
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+    "username": "cudan01",
+    "password": "12345678"
+}
+
+### --- Phải có 3 dấu # để tách script gán biến ---
+@cudanToken = {{loginCudan.response.body.token}}
+
+
+### (Cư dân) 7.2: (US_016) Xem lịch sử thông báo của tôi (Icon chuông 🔔)
+# (PHẢI THÀNH CÔNG ✅ - Sẽ thấy 2 thông báo từ Kịch bản 6, status: 'sent')
+GET {{host}}/api/notifications/my
+Authorization: Bearer {{cudanToken}}
+
+
+### (Cư dân) 7.3: (US_016) Đánh dấu đã đọc thông báo
+# Giả sử thông báo "lịch cắt nước" có ID = 1
+PUT {{host}}/api/notifications/read/1
+Authorization: Bearer {{cudanToken}}
+
+
+### (Cư dân) 7.4: (US_017) Gửi phản ánh sự cố (Hỏng thang máy)
+# (PHẢI THÀNH CÔNG ✅)
+POST {{host}}/api/incidents
+Authorization: Bearer {{cudanToken}}
+Content-Type: application/json
+
+{
+    "title": "Elevator in Hall B is out of order",
+    "description": "Elevator B2 (freight elevator) is stuck on the 10th floor, door won't open.",
+    "location": "Elevator B2"
+}
+
+### (Cư dân) 7.5: (US_017) Xem lại các sự cố tôi đã gửi
+# (PHẢI THÀNH CÔNG ✅ - Sẽ thấy status: 'submitted')
+GET {{host}}/api/incidents/my
+Authorization: Bearer {{cudanToken}}
+
+
+### (Cư dân) 7.6: (Test Phân Quyền) Cư dân cố gắng xem TẤT CẢ sự cố
+# (PHẢI THẤT BẠI ⛔ - 403 Forbidden)
+GET {{host}}/api/incidents
+Authorization: Bearer {{cudanToken}}
+
+# ==================================================
+# KỊCH BẢN 8: QUẢN LÝ PHẢN ÁNH (US_017)
+# (Dùng token Admin)
+# ==================================================
+
+### (Admin) 8.1: (US_017) Admin xem lại tất cả sự cố đã được cư dân báo cáo
+# (Sẽ thấy sự cố "Elevator in Hall B" do cudan01 gửi)
+GET {{host}}/api/incidents
+Authorization: Bearer {{adminToken}}
+
+
+# ==================================================
+# KỊCH BẢN 9: ĐĂNG XUẤT (TEST checkAuth)
+# ==================================================
+
+### (User bất kỳ) 9.1: Yêu cầu đăng xuất
+POST {{host}}/api/auth/logout
+Authorization: Bearer {{cudanToken}}
+
+### (Khách) 9.2: Test Xác thực - Cố gắng truy cập route bảo vệ
+# (PHẢI THẤT BẠI ⛔ - 401 Unauthorized)
+# (Vì không gửi Authorization header)
+GET {{host}}/api/auth/login-history/me
